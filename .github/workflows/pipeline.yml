@@ -39,3 +39,7 @@ jobs:
 
       - name: Run E2E tests
         run: npx playwright test
+
+      - name: Deploy to Vercel
+        if: github.event_name == 'push'
+        run: curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
