@@ -18,6 +18,7 @@
   ],
   "routes": [
     { "src": "/health", "dest": "/app.js" },
+    { "src": "/version", "dest": "/app.js" },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/index.html" }
   ]
