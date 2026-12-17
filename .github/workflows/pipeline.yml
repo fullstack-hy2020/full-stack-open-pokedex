@@ -43,11 +43,11 @@ jobs:
         run: npx playwright test
 
       - name: Deploy to Vercel
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
         run: curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
 
       - name: Bump version tag
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
