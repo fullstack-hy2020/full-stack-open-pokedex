@@ -1,0 +1,28 @@
+name: Periodic Health Check
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live /health endpoint
+        run: |
+          RESPONSE=$(curl -sS --max-time 15 -w "\n%{http_code}" "https://full-stack-open-pokedex-psi.vercel.app/health")
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n 1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response Body: $BODY"
+
+          if [ "$HTTP_CODE" != "200" ] || [ "$BODY" != "ok" ]; then
+            echo "Health check failed!"
+            exit 1
+          fi
+
+          echo "Health check passed!"
