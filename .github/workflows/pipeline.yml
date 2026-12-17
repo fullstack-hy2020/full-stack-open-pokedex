@@ -9,11 +9,12 @@ on:
       - main
     types: [opened, synchronize]
 
+permissions:
+  contents: read
+
 jobs:
   simple_deployment_pipeline:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -42,25 +43,25 @@ jobs:
       - name: Run E2E tests
         run: npx playwright test
 
+  deploy:
+    needs: simple_deployment_pipeline
+    if: github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to Vercel
-        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
-        run: curl -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
+        run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}"
 
-      - name: Notify Discord on success
-        if: success() && github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
-        uses: sarisia/actions-status-discord@v1
-        with:
-          webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
-          title: "New Version Deployed!"
-          description: |
-            Repository: ${{ github.repository }}
-            Branch: ${{ github.ref_name }}
-            Commit: ${{ github.event.head_commit.message }}
-            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  tag_release:
+    needs: deploy
+    if: success() && github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Bump version tag
-        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -80,12 +81,33 @@ jobs:
           git tag "$NEW_TAG"
           git push origin "$NEW_TAG"
 
-      - name: Notify Discord on failure
-        if: failure()
+  notify_success:
+    needs: deploy
+    if: success() && github.event_name == 'push' && !contains(github.event.head_commit.message, '#skip')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Discord on success
         uses: sarisia/actions-status-discord@v1
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK }}
-          status: ${{ job.status }}
+          status: success
+          title: "New Version Deployed!"
+          description: |
+            Repository: ${{ github.repository }}
+            Branch: ${{ github.ref_name }}
+            Commit: ${{ github.event.head_commit.message }}
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  notify_failure:
+    needs: [simple_deployment_pipeline, deploy, tag_release]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Discord on failure
+        uses: sarisia/actions-status-discord@v1
+        with:
+          webhook: ${{ secrets.DISCORD_WEBHOOK }}
+          status: failure
           title: "Build Failed!"
           description: |
             Repository: ${{ github.repository }}
@@ -93,4 +115,7 @@ jobs:
             Triggered by: ${{ github.actor }}
             Commit SHA: ${{ github.sha }}
             Message: ${{ github.event.head_commit.message || github.event.pull_request.title }}
+            Build & Test: ${{ needs.simple_deployment_pipeline.result }}
+            Deploy: ${{ needs.deploy.result }}
+            Tag Release: ${{ needs.tag_release.result }}
             Logs: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
